@@ -1,15 +1,24 @@
+/*
+  ==============================================================================
+
+    This file contains the basic framework code for a JUCE plugin editor.
+
+  ==============================================================================
+*/
+
 #pragma once
 
+#include <JuceHeader.h>
 #include "PluginProcessor.h"
-#include "BinaryData.h"
-#include "melatonin_inspector/melatonin_inspector.h"
 
 //==============================================================================
-class PluginEditor : public juce::AudioProcessorEditor
+/**
+*/
+class LoopeRepoolAudioProcessorEditor  : public juce::AudioProcessorEditor
 {
 public:
-    explicit PluginEditor (PluginProcessor&);
-    ~PluginEditor() override;
+    LoopeRepoolAudioProcessorEditor (LoopeRepoolAudioProcessor&);
+    ~LoopeRepoolAudioProcessorEditor() override;
 
     //==============================================================================
     void paint (juce::Graphics&) override;
@@ -18,8 +27,31 @@ public:
 private:
     // This reference is provided as a quick way for your editor to
     // access the processor object that created it.
-    PluginProcessor& processorRef;
-    std::unique_ptr<melatonin::Inspector> inspector;
-    juce::TextButton inspectButton { "Inspect the UI" };
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginEditor)
+    LoopeRepoolAudioProcessor& audioProcessor;
+
+	juce::Slider loopLengthForwardSlider;
+	juce::Slider loopLengthReverseSlider;
+	juce::Slider feedbackForwardSlider;
+	juce::Slider feedbackReverseSlider;
+	juce::Slider dryWetSlider;
+	juce::Slider forRevSlider;
+	juce::ToggleButton recordButton;
+
+	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> loopLengthForwardAttachment;
+	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> loopLengthReverseAttachment;
+	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> feedbackForwardAttachment;
+	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> feedbackReverseAttachment;
+	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> dryWetAttachment;
+	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> forRevAttachment;
+	std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> recordButtonAttachment;
+
+	juce::Label loopLengthForwardLabel;
+	juce::Label loopLengthReverseLabel;
+	juce::Label feedbackForwardLabel;
+	juce::Label feedbackReverseLabel;
+	juce::Label dryWetLabel;
+	juce::Label forRevLabel;
+	juce::Label recordButtonLabel;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LoopeRepoolAudioProcessorEditor)
 };

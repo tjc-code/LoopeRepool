@@ -1,8 +1,17 @@
+/*
+  ==============================================================================
+
+    This file contains the basic framework code for a JUCE plugin processor.
+
+  ==============================================================================
+*/
+
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
 //==============================================================================
-PluginProcessor::PluginProcessor()
+LoopeRepoolAudioProcessor::LoopeRepoolAudioProcessor()
+#ifndef JucePlugin_PreferredChannelConfigurations
      : AudioProcessor (BusesProperties()
                      #if ! JucePlugin_IsMidiEffect
                       #if ! JucePlugin_IsSynth
@@ -11,20 +20,35 @@ PluginProcessor::PluginProcessor()
                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
                      #endif
                        )
+	, apvts(*this, nullptr, "Parameters", createParameterLayout())
+#endif
 {
 }
 
-PluginProcessor::~PluginProcessor()
+LoopeRepoolAudioProcessor::~LoopeRepoolAudioProcessor()
 {
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout LoopeRepoolAudioProcessor::createParameterLayout()
+{
+	std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
+	params.push_back(std::make_unique<juce::AudioParameterFloat> ("forLoopLength", "Length Forward", 1.0f, 10.0f, 2.0f));
+	params.push_back(std::make_unique<juce::AudioParameterFloat> ("backLoopLength", "Length Rev", 1.0f, 10.0f, 3.0f));
+	params.push_back(std::make_unique<juce::AudioParameterFloat> ("forFeedback", "Feedback Forward", 0.0f, 1.0f, 0.5f));
+	params.push_back(std::make_unique<juce::AudioParameterFloat> ("backFeedback", "Feedback Rev", 0.0f, 1.0f, 0.5f));
+	params.push_back(std::make_unique<juce::AudioParameterFloat> ("dryWet", "Dry/Wet", 0.0f, 1.0f, 0.5f));
+	params.push_back(std::make_unique<juce::AudioParameterFloat> ("forRev", "Forward/Reverse", 0.0f, 1.0f, 0.5f));
+	params.push_back(std::make_unique<juce::AudioParameterBool>  ("record", "Record", true));
+	return { params.begin(), params.end() };
 }
 
 //==============================================================================
-const juce::String PluginProcessor::getName() const
+const juce::String LoopeRepoolAudioProcessor::getName() const
 {
     return JucePlugin_Name;
 }
 
-bool PluginProcessor::acceptsMidi() const
+bool LoopeRepoolAudioProcessor::acceptsMidi() const
 {
    #if JucePlugin_WantsMidiInput
     return true;
@@ -33,7 +57,7 @@ bool PluginProcessor::acceptsMidi() const
    #endif
 }
 
-bool PluginProcessor::producesMidi() const
+bool LoopeRepoolAudioProcessor::producesMidi() const
 {
    #if JucePlugin_ProducesMidiOutput
     return true;
@@ -42,7 +66,7 @@ bool PluginProcessor::producesMidi() const
    #endif
 }
 
-bool PluginProcessor::isMidiEffect() const
+bool LoopeRepoolAudioProcessor::isMidiEffect() const
 {
    #if JucePlugin_IsMidiEffect
     return true;
@@ -51,54 +75,68 @@ bool PluginProcessor::isMidiEffect() const
    #endif
 }
 
-double PluginProcessor::getTailLengthSeconds() const
+double LoopeRepoolAudioProcessor::getTailLengthSeconds() const
 {
     return 0.0;
 }
 
-int PluginProcessor::getNumPrograms()
+int LoopeRepoolAudioProcessor::getNumPrograms()
 {
     return 1;   // NB: some hosts don't cope very well if you tell them there are 0 programs,
                 // so this should be at least 1, even if you're not really implementing programs.
 }
 
-int PluginProcessor::getCurrentProgram()
+int LoopeRepoolAudioProcessor::getCurrentProgram()
 {
     return 0;
 }
 
-void PluginProcessor::setCurrentProgram (int index)
+void LoopeRepoolAudioProcessor::setCurrentProgram (int index)
 {
-    juce::ignoreUnused (index);
 }
 
-const juce::String PluginProcessor::getProgramName (int index)
+const juce::String LoopeRepoolAudioProcessor::getProgramName (int index)
 {
-    juce::ignoreUnused (index);
-    // Steinberg's VST3 validator fails plugins whose single default program has no name
-    return "Default";
+    return {};
 }
 
-void PluginProcessor::changeProgramName (int index, const juce::String& newName)
+void LoopeRepoolAudioProcessor::changeProgramName (int index, const juce::String& newName)
 {
-    juce::ignoreUnused (index, newName);
 }
 
 //==============================================================================
-void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void LoopeRepoolAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    // Use this method as the place to do any pre-playback
-    // initialisation that you need..
-    juce::ignoreUnused (sampleRate, samplesPerBlock);
+	int max_duration = 10;
+    bufferLength = sampleRate * max_duration;
+	forwardBuffer.setSize (getTotalNumInputChannels(), bufferLength);
+	forwardBuffer.clear();
+	reverseBuffer.setSize(getTotalNumInputChannels(), bufferLength);
+    reverseBuffer.clear();
+	SemiReverseBuffer.setSize(getTotalNumInputChannels(), bufferLength);
+    SemiReverseBuffer.clear();
+
+    const float forLoopLength = *apvts.getRawParameterValue("forLoopLength");
+    const float backLoopLength = *apvts.getRawParameterValue("backLoopLength");
+    const int current_buffer_length_forward = (int)(sampleRate * forLoopLength);
+    const int current_buffer_length_reverse = (int)(sampleRate * backLoopLength);
+
+	writePointerF = 0;
+	writePointerR = current_buffer_length_reverse - 1;
+	writePointerRR = 0;
+    readPointerF = (int)(current_buffer_length_forward * 0.5f);
+    readPointerR = 0;
+    readPointerRR = 0;
 }
 
-void PluginProcessor::releaseResources()
+void LoopeRepoolAudioProcessor::releaseResources()
 {
     // When playback stops, you can use this as an opportunity to free up any
     // spare memory, etc.
 }
 
-bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+#ifndef JucePlugin_PreferredChannelConfigurations
+bool LoopeRepoolAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
   #if JucePlugin_IsMidiEffect
     juce::ignoreUnused (layouts);
@@ -106,6 +144,8 @@ bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
   #else
     // This is the place where you check if the layout is supported.
     // In this template code we only support mono or stereo.
+    // Some plugin hosts, such as certain GarageBand versions, will only
+    // load plugins that support stereo bus layouts.
     if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::mono()
      && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
         return false;
@@ -119,69 +159,98 @@ bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return true;
   #endif
 }
+#endif
 
-void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer,
-                                              juce::MidiBuffer& midiMessages)
+void LoopeRepoolAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
-    juce::ignoreUnused (midiMessages);
-
     juce::ScopedNoDenormals noDenormals;
     auto totalNumInputChannels  = getTotalNumInputChannels();
     auto totalNumOutputChannels = getTotalNumOutputChannels();
 
-    // In case we have more outputs than inputs, this code clears any output
-    // channels that didn't contain input data, (because these aren't
-    // guaranteed to be empty - they may contain garbage).
-    // This is here to avoid people getting screaming feedback
-    // when they first compile a plugin, but obviously you don't need to keep
-    // this code if your algorithm always overwrites all the output channels.
     for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
-    // This is the place where you'd normally do the guts of your plugin's
-    // audio processing...
-    // Make sure to reset the state if your inner loop is processing
-    // the samples and the outer loop is handling the channels.
-    // Alternatively, you can process the samples with the channels
-    // interleaved by keeping the same state.
-    for (int channel = 0; channel < totalNumInputChannels; ++channel)
-    {
-        auto* channelData = buffer.getWritePointer (channel);
-        juce::ignoreUnused (channelData);
-        // ..do something to the data...
+	const float forFeedback = *apvts.getRawParameterValue("forFeedback");
+	const float backFeedback = *apvts.getRawParameterValue("backFeedback");
+	const float dryWet = *apvts.getRawParameterValue("dryWet");
+    const float forRev = *apvts.getRawParameterValue("forRev");
+    const auto sampleRate = getSampleRate();
+
+    const float forLoopLength = *apvts.getRawParameterValue("forLoopLength");
+    const float backLoopLength = *apvts.getRawParameterValue("backLoopLength");
+	const int current_buffer_length_forward = (int)(sampleRate * forLoopLength);
+	const int current_buffer_length_reverse = (int)(sampleRate * backLoopLength);
+
+    const bool isRecording = *apvts.getRawParameterValue("record") > 0.5f;
+
+	for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+        {
+		for (int channel = 0; channel < totalNumInputChannels; ++channel)
+		{
+			const float in = buffer.getReadPointer(channel)[sample];
+			const float delayedSampleF = forwardBuffer.getReadPointer(channel)[readPointerF];
+			const float delayedSampleR = reverseBuffer.getReadPointer(channel)[readPointerR];
+			const float delayedSampleRR = SemiReverseBuffer.getReadPointer(channel)[readPointerRR];
+            const float recIn = isRecording ? in : 0.0f;
+            forwardBuffer.getWritePointer(channel)[writePointerF] = recIn + (delayedSampleF * forFeedback);
+            reverseBuffer.getWritePointer(channel)[writePointerR] = recIn + (delayedSampleRR * backFeedback);
+            SemiReverseBuffer.getWritePointer(channel)[writePointerRR] = recIn + (delayedSampleRR * backFeedback);
+            const float loopSample = ((1.0f - forRev) * delayedSampleF) + (forRev * delayedSampleR);
+            buffer.getWritePointer(channel)[sample] = (in * (1.0f - dryWet)) + (loopSample * dryWet);
+		}
+
+		writePointerF++;
+		readPointerF++;
+		writePointerR--;
+		readPointerR++;
+		writePointerRR++;
+		readPointerRR++;
+
+		if (writePointerF >= current_buffer_length_forward)
+			writePointerF = 0;
+		if (readPointerF >= current_buffer_length_forward)
+			readPointerF = 0;
+		if (writePointerR < 0 || writePointerR >= current_buffer_length_reverse)
+			writePointerR = current_buffer_length_reverse - 1;
+		if (readPointerR >= current_buffer_length_reverse)
+			readPointerR = 0;
+		if (writePointerRR >= current_buffer_length_reverse)
+			writePointerRR = 0;
+		if (readPointerRR >= current_buffer_length_reverse)
+			readPointerRR = 0;
     }
 }
 
 //==============================================================================
-bool PluginProcessor::hasEditor() const
+bool LoopeRepoolAudioProcessor::hasEditor() const
 {
     return true; // (change this to false if you choose to not supply an editor)
 }
 
-juce::AudioProcessorEditor* PluginProcessor::createEditor()
+juce::AudioProcessorEditor* LoopeRepoolAudioProcessor::createEditor()
 {
-    return new PluginEditor (*this);
+    return new LoopeRepoolAudioProcessorEditor (*this);
 }
 
 //==============================================================================
-void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
+void LoopeRepoolAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    // You should use this method to store your parameters in the memory block.
-    // You could do that either as raw data, or use the XML or ValueTree classes
-    // as intermediaries to make it easy to save and load complex data.
-    juce::ignoreUnused (destData);
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml (state.createXml());
+    copyXmlToBinary (*xml, destData);
 }
 
-void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
+void LoopeRepoolAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    // You should use this method to restore your parameters from this memory block,
-    // whose contents will have been created by the getStateInformation() call.
-    juce::ignoreUnused (data, sizeInBytes);
+    std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (data, sizeInBytes));
+    if (xmlState.get() != nullptr)
+        if (xmlState->hasTagName (apvts.state.getType()))
+            apvts.replaceState (juce::ValueTree::fromXml (*xmlState));
 }
 
 //==============================================================================
 // This creates new instances of the plugin..
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new PluginProcessor();
+    return new LoopeRepoolAudioProcessor();
 }
