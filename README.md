@@ -5,8 +5,8 @@ LoopeRepool is an audio looper plugin that runs parallel forward and reversed lo
 ![Screenshot showing the GUI of the LoopeRepool plugin which consists of loop length and feedback sliders for the forward and reverse loopers along with forward/reverse and dry/wet dials, along with a record button.](loopeRepool_screenshot.png)
 
 
-## Building
+## Downloading
 
-To build the plugin, copy the files here into the `source` folder of a new [JUCE](https://github.com/juce-framework/JUCE) VST plugin and follow the instructions there for building. 
+TODO
 
-Has been tested in Ableton on Windows (building from Projucer and Visual Studio). 
+Has been tested in Ableton on Windows (building from Projucer and Visual Studio) when building from source. 
