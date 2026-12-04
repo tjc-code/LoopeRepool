@@ -31,6 +31,6 @@ TEST_CASE ("Plugin instance", "[instance]")
 
 TEST_CASE ("IPP version", "[ipp]")
 {
-    CHECK_THAT (ippsGetLibVersion()->Version, Catch::Matchers::ContainsSubstring ("2026.)"));
+    CHECK_THAT (ippsGetLibVersion()->Version, Catch::Matchers::ContainsSubstring ("2026."));
 }
 #endif
