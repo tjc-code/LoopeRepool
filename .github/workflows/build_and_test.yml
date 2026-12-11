@@ -235,6 +235,8 @@ jobs:
   release:
     if: contains(github.ref, 'tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     needs: build_and_test
 
     steps:
