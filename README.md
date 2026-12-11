@@ -7,6 +7,10 @@ LoopeRepool is an audio looper plugin that runs parallel forward and reversed lo
 
 ## Downloading
 
-TODO
+Click on "Releases" on the right-hand panel and download the version appropriate to your OS. You may get a security warning when installing, but all code can be verified for safety here. 
 
-Has been tested in Ableton on Windows (building from Projucer and Visual Studio) when building from source. 
+Has been widely tested in Ableton on Windows (building from Projucer and Visual Studio) when building from source and also when downloading here from Github artifacts. Please report any issues via the Github Issues tab, especially on other platforms!
+
+## AI Usage
+
+AI agents were not used in the development of this plugin. I created it to learn how to make plugins myself. 
